@@ -1,0 +1,20 @@
+[package]
+name = "app-clone"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "src/app_clone.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+fs2 = { workspace = true }
+gpui-kit = { workspace = true }
+plist = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+
+[dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support"] }
