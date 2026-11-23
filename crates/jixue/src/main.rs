@@ -1,5 +1,5 @@
-#[cfg(target_os = "macos")]
 mod app;
+mod windows;
 
 fn main() -> std::process::ExitCode {
     match run() {
@@ -11,12 +11,6 @@ fn main() -> std::process::ExitCode {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
-fn run() -> anyhow::Result<()> {
-    anyhow::bail!("积雪桌面端目前仅适配 macOS。");
-}
-
-#[cfg(target_os = "macos")]
 fn run() -> anyhow::Result<()> {
     use anyhow::{Context, bail, ensure};
     use std::path::PathBuf;
@@ -24,13 +18,20 @@ fn run() -> anyhow::Result<()> {
     let mut arguments = std::env::args_os().skip(1).peekable();
     if arguments.peek().is_some_and(|argument| argument == "clone") {
         arguments.next();
+        #[cfg(target_os = "macos")]
         return app_clone::run_cli(arguments.collect());
+        #[cfg(not(target_os = "macos"))]
+        bail!("应用分身目前仅支持 macOS；直接运行 jixue 可打开工具箱。");
     }
     let mut clone_root = None;
     while let Some(argument) = arguments.next() {
         match argument.to_str() {
             Some("gui") => {}
             Some("--data-dir") => {
+                ensure!(
+                    cfg!(target_os = "macos"),
+                    "--data-dir 仅用于 macOS 应用分身功能"
+                );
                 ensure!(clone_root.is_none(), "--data-dir 只能指定一次");
                 clone_root = Some(PathBuf::from(
                     arguments.next().context("--data-dir 缺少路径")?,
@@ -38,7 +39,7 @@ fn run() -> anyhow::Result<()> {
             }
             Some("--help" | "-h") => {
                 println!(
-                    "积雪 · 个人工具箱\n\n用法：\n  cargo run -p jixue                      打开工具箱\n  cargo run -p jixue -- gui               打开工具箱\n  cargo run -p jixue -- clone --help      查看应用分身命令\n  cargo run -p jixue -- clone status      检查分身版本\n\n选项：\n  --data-dir <路径>    为界面中的分身功能指定管理目录\n  --version           显示版本\n  --help, -h          显示帮助\n\n界面快捷键：⌘1 工具箱，⌘2 应用分身，⌘Q 退出。分身页面支持 ⌘R 检查更新、⌘N 创建、⌘O 选择微信。\n\n应用分身是工具箱中的实验性功能；当前未实现动态扩展或 Wasm 运行时。"
+                    "积雪 · 个人工具箱\n\n用法：\n  jixue                      打开欢迎界面\n  jixue gui                  打开欢迎界面\n  jixue clone --help         查看应用分身命令（仅 macOS）\n\n选项：\n  --data-dir <路径>    指定应用分身管理目录（仅 macOS）\n  --version           显示版本\n  --help, -h          显示帮助\n\n源码运行：cargo run -p jixue --locked -- --help\n\n界面快捷键：macOS 使用 ⌘1／⌘2 切换工具箱／应用分身，⌘, 打开设置，⌘Q 退出；Windows 和 Linux 使用 Ctrl+1／Ctrl+2、Ctrl+,、Ctrl+Q。\n\n启动界面可跳过登录，主窗口通过头像菜单打开独立设置窗口。\n\n工具箱面向 Windows、macOS 和 Linux；应用分身目前仅支持 macOS，微信适配处于实验阶段。"
                 );
                 return Ok(());
             }

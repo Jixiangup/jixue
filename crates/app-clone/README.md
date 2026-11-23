@@ -1,3 +1,5 @@
+[简体中文](./README.md) | [English](./README.en.md)
+
 # 积雪 · 应用分身功能
 
 积雪工具箱的首个功能 crate，使用 [GPUI Kit 0.9.1](https://gpui-kit.com/)。首个适配对象为微信，提供应用选择、分身创建与启动、桌面快捷方式、官方版本检查和手动同步更新，也提供同一套功能的命令行入口。
@@ -6,7 +8,7 @@
 
 ## 环境与启动
 
-- macOS；其他系统暂未适配。
+- macOS；此功能的实现与依赖只在 macOS 编译。Windows／Linux 可运行积雪外壳，但此功能暂未适配。
 - Rust stable 和 Cargo。本项目在 Rust 1.99.1 上验证；GPUI 及其依赖较新，不再承诺 Rust 1.85 可构建。
 - 安装 Xcode，并完成其首次启动配置；若系统只选择了 Command Line Tools，可在当前命令前指定 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`。
 - 格式与检查需要 `rustfmt`、`clippy`。首次编译会下载 GPUI 的依赖，耗时与占用空间较大。

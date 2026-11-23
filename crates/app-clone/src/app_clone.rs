@@ -12,7 +12,7 @@ use gpui_kit::{App, AppContext, Entity, Window};
 
 pub use clone_view::CloneView;
 
-/// 创建应用分身功能视图。调用方持有实体，功能内部持有业务状态与后台任务。
+/// Create the feature view. The caller retains the entity; the feature owns domain state and tasks.
 pub fn create_view(
     root: Option<PathBuf>,
     window: &mut Window,
@@ -26,12 +26,12 @@ pub fn create_view(
     Ok(cx.new(|cx| CloneView::new(manager, window, cx)))
 }
 
-/// 执行应用分身子命令；不负责工具箱窗口或导航。
+/// Run clone subcommands without initializing the shell window or navigation.
 pub fn run_cli(arguments: Vec<OsString>) -> Result<()> {
     cli::run(arguments)
 }
 
-/// 注册应用分身的键盘命令，由应用外壳在构建原生菜单前调用。
+/// Register feature key bindings before the shell builds native menus.
 pub fn init(cx: &mut App) {
     clone_view::init(cx);
 }

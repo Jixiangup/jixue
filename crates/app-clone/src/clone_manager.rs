@@ -257,7 +257,7 @@ impl Platform for MacPlatform {
                 .arg(source),
             "验证官方微信签名",
         )?;
-        // App Store 的叶证书属于 Apple，腾讯身份应从已验证签名的团队标识读取。
+        // The App Store leaf certificate belongs to Apple; use the verified team identifier for Tencent's identity.
         let signature = Command::new("/usr/bin/codesign")
             .args(["-d", "--verbose=4"])
             .arg(source)
@@ -275,12 +275,12 @@ impl Platform for MacPlatform {
             "复制应用",
         )?;
         rewrite_identity(target, record)?;
-        // 副本不注册官方扩展或 URL 协议，避免抢占原微信的系统入口。
+        // Do not register copied extensions or URL schemes that could steal official app associations.
         let plugins = target.join("Contents/PlugIns");
         if plugins.exists() {
             fs::remove_dir_all(plugins).context("无法移除副本扩展")?;
         }
-        // 不沿用腾讯团队绑定的权限；本地签名无法代表原开发者。
+        // An ad-hoc signature cannot claim entitlements tied to Tencent's developer identity.
         run(
             Command::new("/usr/bin/codesign")
                 .args(["--force", "--deep", "--sign", "-", "--timestamp=none"])
@@ -381,9 +381,9 @@ struct ManagerLock(File);
 
 impl Drop for ManagerLock {
     fn drop(&mut self) {
-        // 显式解锁，避免其他线程 fork 的子进程在 exec 前短暂继承锁描述符。
+        // Unlock explicitly so children forked by other threads cannot retain the lock until exec.
         if let Err(error) = FileExt::unlock(&self.0) {
-            eprintln!("释放分身操作锁失败：{error}");
+            eprintln!("Failed to release clone operation lock: {error}");
         }
     }
 }
@@ -753,7 +753,7 @@ impl CloneManager {
             "复制期间官方微信已更新，请重新操作"
         );
         self.validate_clone(&record)?;
-        // 配置是当前版本的唯一依据。提交前保留完整构建，崩溃最多留下未引用版本。
+        // Settings are authoritative. Prepare the full bundle before committing, so a crash only leaves an unreferenced version.
         let _retained_directory = directory.keep();
         Ok(record)
     }

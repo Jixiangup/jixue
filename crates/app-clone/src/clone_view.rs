@@ -1,8 +1,13 @@
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use gpui_kit::component::{
-    ActiveTheme, Disableable, Sizable, WindowExt, alert::Alert, button::Button,
-    scroll::ScrollableElement, spinner::Spinner,
+    ActiveTheme, Disableable, Icon, IconName, Sizable, WindowExt,
+    alert::Alert,
+    button::Button,
+    group_box::{GroupBox, GroupBoxVariants},
+    scroll::ScrollableElement,
+    spinner::Spinner,
+    toolbar::Toolbar,
 };
 use gpui_kit::{
     App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement, KeyBinding,
@@ -46,7 +51,7 @@ enum OperationState {
     Failed,
 }
 
-/// 应用分身功能的持久视图；宿主只负责切换与持有，不访问其业务模型。
+/// Retained feature view; the shell switches and retains it without accessing domain state.
 pub struct CloneView {
     manager: CloneManager,
     snapshot: Option<Arc<Snapshot>>,
@@ -90,7 +95,7 @@ impl CloneView {
                         view.execute(Operation::Poll, window, cx);
                     }
                 }) {
-                    eprintln!("分身自动检查已停止：{error:#}");
+                    eprintln!("Clone polling stopped: {error:#}");
                     break;
                 }
             }
@@ -98,13 +103,13 @@ impl CloneView {
         view
     }
 
-    /// 切换回功能时恢复键盘命令路径；状态和已有结果继续保留。
+    /// Restore the command focus path while preserving existing state and results.
     pub fn activate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.active = true;
         self.focus_handle.focus(window, cx);
     }
 
-    /// 保留视图与进行中的操作，暂停不可见页面的定时检查。
+    /// Keep state and in-flight operations, but pause polling while the feature is hidden.
     pub fn deactivate(&mut self) {
         self.active = false;
     }
@@ -205,7 +210,7 @@ impl CloneView {
                 }
                 cx.notify();
             }) {
-                eprintln!("分身操作完成，但视图已关闭：{error:#}");
+                eprintln!("Clone operation completed after its view closed: {error:#}");
             }
         }));
         cx.notify();
@@ -271,7 +276,7 @@ impl CloneView {
                                 cx.notify();
                             }
                         }) {
-                            eprintln!("创建表单对应的视图已关闭：{error:#}");
+                            eprintln!("The create form owner has closed: {error:#}");
                         }
                     });
                 })
@@ -317,7 +322,7 @@ impl CloneView {
                     .focus(window, cx);
                 cx.notify();
             }) {
-                eprintln!("微信选择结果对应的窗口已关闭：{error:#}");
+                eprintln!("The window closed before source selection completed: {error:#}");
             }
         }));
         cx.notify();
@@ -418,12 +423,12 @@ impl CloneView {
                     .gap_1()
                     .text_sm()
                     .text_color(cx.theme().muted_foreground)
-                    .child(format!(
-                        "编号 {slot} · Bundle ID：{}",
+                    .child(div().child(format!(
+                        "编号 {slot} / Bundle ID：{}",
                         status.record.bundle_id
-                    ))
-                    .child(format!("应用入口：{}", status.entry_path.display()))
-                    .child(format!("当前程序：{}", status.application_path.display())),
+                    )))
+                    .child(div().child(format!("应用入口：{}", status.entry_path.display())))
+                    .child(div().child(format!("当前程序：{}", status.application_path.display()))),
             )
     }
 
@@ -440,25 +445,31 @@ impl CloneView {
             .snapshot
             .as_ref()
             .and_then(|snapshot| snapshot.source_problem.clone());
-        div()
-            .flex()
-            .flex_col()
-            .gap_3()
+        GroupBox::new()
+            .id("source-application")
+            .title("来源应用")
+            .fill()
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap_3()
                     .child(
+                        Icon::new(IconName::Copy)
+                            .size_6()
+                            .text_color(cx.theme().muted_foreground),
+                    )
+                    .child(
                         div()
                             .flex_1()
+                            .min_w_0()
                             .flex()
                             .flex_col()
                             .gap_1()
                             .child(
                                 div()
                                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                    .child("微信"),
+                                    .child("官方微信"),
                             )
                             .child(
                                 div()
@@ -514,27 +525,28 @@ impl Render for CloneView {
             }))
             .on_action(cx.listener(|view, _: &ChooseSource, window, cx| view.choose_source(window, cx)))
             .size_full().min_w_0().min_h_0().flex().flex_col()
-            .child(div().px_6().py_4().border_b_1().border_color(cx.theme().border).flex().items_center().justify_between()
-                .child(div().flex().flex_col().gap_1()
-                    .child(div().text_lg().font_weight(gpui_kit::FontWeight::SEMIBOLD).child("应用分身"))
-                    .child(div().text_sm().text_color(cx.theme().muted_foreground).child("创建另一个应用入口，登录不同账号")))
-                .child(Button::new("refresh").label("检查更新").loading(self.state == OperationState::Checking).disabled(self.is_busy())
-                    .on_click(cx.listener(|view, _, window, cx| view.execute(Operation::Refresh, window, cx)))))
+            .child(ui::page_header(
+                ui::page_heading("应用分身", "创建另一个应用入口，登录不同账号", cx),
+                Toolbar::new("clone-toolbar")
+                    .child(Button::new("refresh").label("检查更新").loading(self.state == OperationState::Checking).disabled(self.is_busy())
+                        .on_click(cx.listener(|view, _, window, cx| view.execute(Operation::Refresh, window, cx)))), cx))
             .child(div().id("clone-scroll").flex_1().min_h_0().min_w_0().overflow_y_scrollbar()
-                .child(div().p_6().flex().flex_col().gap_6()
+                .child(ui::page_body()
                     .child(self.render_source(cx))
-                    .when_some(snapshot.as_ref().map(|snapshot| snapshot.management_directory.display().to_string()), |element, directory| element.child(div().text_sm().text_color(cx.theme().muted_foreground).child(format!("管理目录：{directory}"))))
                     .child(div().flex().flex_col().gap_2()
                         .child(div().flex().items_center().justify_between()
-                            .child(div().font_weight(gpui_kit::FontWeight::MEDIUM).child(format!("我的分身 · {}", clones.len())))
+                            .child(div().font_weight(gpui_kit::FontWeight::MEDIUM).child(format!("我的分身（{}）", clones.len())))
                             .child(Button::new("open-folder").small().label("管理目录…").disabled(self.is_busy())
                                 .on_click(cx.listener(|view, _, window, cx| view.execute(Operation::OpenFolder, window, cx)))))
-                        .when(clones.is_empty(), |element| element.child(div().py_6().text_sm().text_color(cx.theme().muted_foreground)
-                            .child("还没有分身。选择官方微信后，点击“创建分身”。")))
+                        .when(clones.is_empty(), |element| element.child(div().py_6().flex().flex_col().gap_2()
+                            .child(div().font_weight(gpui_kit::FontWeight::MEDIUM).child("创建第一个分身"))
+                            .child(div().text_sm().text_color(cx.theme().muted_foreground)
+                                .child("先选择官方微信，再点击“创建分身…”，为另一个账号准备应用入口。"))))
                         .children(clones.iter().map(|status| self.render_clone(status, cx))))
-                    .child(div().flex().flex_col().gap_2().text_sm().text_color(cx.theme().muted_foreground)
+                    .child(div().pt_4().border_t_1().border_color(cx.theme().border).flex().flex_col().gap_2().text_sm().text_color(cx.theme().muted_foreground)
                         .child("微信适配处于实验阶段。首次使用请验证双账号登录和数据位置，重要聊天记录请先备份。")
                         .child("更新只切换应用包，沿用分身标识，不清理用户数据。微信部分功能可能受本地签名影响。"))
+                    .when_some(snapshot.as_ref().map(|snapshot| snapshot.management_directory.display().to_string()), |element, directory| element.child(div().text_xs().text_color(cx.theme().muted_foreground).child(format!("管理目录：{directory}"))))
                     .when(self.state == OperationState::Working, |element| element.child(div().flex().items_center().gap_2()
                         .child(Spinner::new().small()).child("正在处理，复制与签名可能需要一些时间")))
                     .when(!self.message.is_empty() && self.state == OperationState::Failed, |element| element.child(div().id("operation-feedback").test_support().role(Role::Alert).aria_label(self.message.clone()).child(Alert::error("operation-error", self.message.clone()))))
@@ -610,6 +622,59 @@ mod tests {
             })
             .unwrap()
         })
+    }
+
+    #[gpui_kit::test]
+    async fn source_actions_fit_a_small_window_with_larger_text(cx: &mut TestAppContext) {
+        use gpui_kit::component::{Theme, ThemeMode};
+        use gpui_kit::{Bounds, WindowBounds, px, size};
+
+        let fixture = crate::clone_manager::tests::Fixture::new();
+        let manager = fixture.manager();
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            init(cx);
+        });
+        let (handle, view) = cx.update(|cx| {
+            gpui_kit::open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                        Default::default(),
+                        size(px(644.), px(600.)),
+                    ))),
+                    ..Default::default()
+                },
+                cx,
+                |window, cx| {
+                    let view = cx.new(|cx| CloneView::new(manager, window, cx));
+                    view.update(cx, |view, cx| view.activate(window, cx));
+                    view
+                },
+            )
+            .unwrap()
+        });
+        cx.wait_for(handle, Duration::from_secs(2), |_, cx| {
+            view.read(cx).state == OperationState::Idle
+        })
+        .await;
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            cx.update(|cx| {
+                Theme::change(mode, None, cx);
+                Theme::update(cx, |theme| theme.font_size = px(18.));
+            });
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                let viewport = window.find("app-clone").bounds();
+                for name in ["refresh", "choose-source", "create", "open-folder"] {
+                    let control = window.find(name);
+                    assert!(control.visible(), "{name} should remain visible");
+                    assert!(control.bounds().left() >= viewport.left(), "{name}");
+                    assert!(control.bounds().right() <= viewport.right(), "{name}");
+                    assert!(control.bounds().bottom() <= viewport.bottom(), "{name}");
+                }
+            })
+            .unwrap();
+        }
     }
 
     #[gpui_kit::test]

@@ -195,7 +195,7 @@ impl CreateCloneForm {
                 }
                 cx.notify();
             }) {
-                eprintln!("目录选择对应的窗口已关闭：{error:#}");
+                eprintln!("The window closed before directory selection completed: {error:#}");
             }
         }));
         cx.notify();

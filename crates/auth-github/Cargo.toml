@@ -1,0 +1,16 @@
+[package]
+name = "auth-github"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+path = "src/github.rs"
+
+[dependencies]
+auth = { workspace = true }
+anyhow = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
